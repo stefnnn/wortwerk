@@ -9,14 +9,22 @@ export function localePluralCategories(locale: string): PluralCategory[] {
   return pluralCategories.filter((c) => categories.includes(c))
 }
 
-export function escapeIcuLiteral(text: string, inPlural = false) {
-  const specials = inPlural ? '{}#' : '{}'
+/**
+ * Characters ICU reads as syntax: an apostrophe in front of one opens quoted literal text (for `#` only
+ * inside a plural branch, but escaping it anywhere keeps the text intact if it becomes one).
+ */
+const icuSyntax = '{}#<>'
+
+export function escapeIcuLiteral(text: string, inPlural = false, argumentFollows = false) {
+  const escaped = inPlural ? '{}#' : '{}'
   let out = ''
   for (let i = 0; i < text.length; i++) {
     const c = text[i]!
-    const next = text[i + 1]
-    if (specials.includes(c)) out += `'${c}'`
-    else if (c === "'" && next !== undefined && (specials.includes(next) || next === "'")) out += "''"
+    // a trailing apostrophe ends up in front of the placeholder inserted after the chunk, or of the `}` closing a plural branch
+    const next = text[i + 1] ?? (argumentFollows ? '{' : inPlural ? '}' : undefined)
+    if (escaped.includes(c)) out += `'${c}'`
+    // markup needs no quotes of its own, but an apostrophe in front of it must not start quoting
+    else if (c === "'" && next !== undefined && (icuSyntax.includes(next) || next === "'")) out += "''"
     else out += c
   }
   return out
@@ -37,7 +45,7 @@ export function textToIcu(text: string, style: Interpolation, inPlural = false) 
   let out = ''
   let last = 0
   for (const match of text.matchAll(placeholderPatterns[style])) {
-    out += escapeIcuLiteral(text.slice(last, match.index), inPlural)
+    out += escapeIcuLiteral(text.slice(last, match.index), inPlural, true)
     out += inPlural && match[1] === 'count' ? '#' : `{${match[1]}}`
     last = match.index + match[0].length
   }

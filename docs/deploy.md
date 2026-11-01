@@ -42,6 +42,14 @@ Logs are rotated by Docker (5 × 10 MB per container).
 
 Backups: `pg_dump` every night at 02:30 to `~/backups/wortwerk-YYYYMMDD-HHMM.dump`, kept for 14 days (`BACKUP_KEEP_DAYS`). Uploaded screenshots live in the `wortwerk_storage` volume. Both stay on the same host, so copy them elsewhere for real disaster recovery.
 
+One-off: values imported from a Rails or i18next file used to keep their apostrophes unescaped in the ICU form, so the export dropped the one in front of `<` or `>` (`href='mailto:…'>`). Re-derive them from the last file snapshots, dry run first:
+
+```sh
+cd ~/app
+docker compose -f docker-compose.prod.yml exec worker node apps/worker/src/scripts/normalize-icu-text.ts
+docker compose -f docker-compose.prod.yml exec worker node apps/worker/src/scripts/normalize-icu-text.ts --apply
+```
+
 Restore:
 
 ```sh

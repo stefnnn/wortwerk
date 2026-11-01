@@ -49,6 +49,29 @@ describe('yaml', () => {
   })
 })
 
+describe('yaml apostrophes', () => {
+  const template = `it:
+  footer:
+    mail_contact_html: "P.S.: Vuole darci un feedback? Ci contatti all'indirizzo <a href='mailto:info.parin@spo.ch'>info.parin@spo.ch</a>"
+    misc:
+      faq: Domande frequenti
+`
+  const railsCtx = { locale: 'it', options: { interpolation: 'rails' as const, rootLocaleKey: true } }
+
+  it('round-trips a quoted attribute unchanged', () => {
+    const { entries } = parseYaml(template, railsCtx)
+    expect(serializeYaml(entries, { ...railsCtx, template })).toBe(template)
+  })
+
+  it('keeps it when another entry is edited', () => {
+    const { entries } = parseYaml(template, railsCtx)
+    const edited = entries.map((e) => (e.key === 'footer.misc.faq' ? { ...e, value: 'FAQ' } : e))
+    expect(serializeYaml(edited, { ...railsCtx, template })).toBe(
+      template.replace('Domande frequenti', 'FAQ'),
+    )
+  })
+})
+
 describe('yaml lists', () => {
   const template = ['de:', '  intro: plain', '  list:', '    - one', '    - two', ''].join('\n')
 

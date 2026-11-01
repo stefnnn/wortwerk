@@ -43,11 +43,40 @@ describe('icu', () => {
     'literal { brace } and {{x}}',
     "quote before brace '{",
     "two quotes '' then {",
+    "click <a href='mailto:me@example.ch'>me@example.ch</a>",
+    "l'adresse <a href='mailto:me@example.ch'>écrivez-nous</a>",
   ])('round-trips i18next text %s', (text) => {
     const icu = textToIcu(text, 'i18next')
     expect(validateIcu(icu)).toBeNull()
     expect(icuToText(icu, 'i18next')).toBe(text)
   })
+
+  it.each([
+    "P.S.: Vuole darci un feedback? Ci contatti all'indirizzo <a href='mailto:info.parin@spo.ch'>info.parin@spo.ch</a>",
+    "PS: Would you like to give us feedback? Contact us at <a href='mailto:info.parin@spo.ch'>info.parin@spo.ch</a>",
+    "PS : Vous souhaitez nous faire part d'un retour ? Contactez-nous à l'adresse <a href='mailto:info.parin@spo.ch'>info.parin@spo.ch</a>",
+  ])('keeps apostrophes in rails text %s', (text) => {
+    expect(icuToText(textToIcu(text, 'rails'), 'rails')).toBe(text)
+  })
+
+  it.each([
+    "click <a href='%{url}' class='link'>here</a>",
+    "l'<a href='%{url}'>adresse</a>",
+    "PS : à l'adresse <a href='%{url}'>écrivez-nous</a>",
+  ])('keeps placeholders inside quotes in rails text %s', (text) => {
+    const icu = textToIcu(text, 'rails')
+    expect(icuArguments(icu)).toEqual(text.includes('%{url}') ? ['url'] : [])
+    expect(icuToText(icu, 'rails')).toBe(text)
+  })
+
+  it.each(["it's <a href='x'>it's</a>", "ends with a quote'", "%{count} vote'"])(
+    'keeps apostrophes in a plural branch %s',
+    (text) => {
+      const icu = textToIcu(text, 'rails', true)
+      expect(validateIcu(`{count, plural, other {${icu}}}`)).toBeNull()
+      expect(icuToText(icu, 'rails', true)).toBe(text)
+    },
+  )
 
   it('converts rails placeholders', () => {
     expect(textToIcu('Hi %{name}', 'rails')).toBe('Hi {name}')

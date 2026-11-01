@@ -422,7 +422,7 @@ function SyncBadge({
     return (
       <Badge
         variant="outline"
-        className="absolute right-3 bottom-3 font-normal"
+        className="dark:bg-background absolute right-3 bottom-3 bg-white font-normal"
         title={m.editor_pending_title()}
       >
         <GitPullRequestArrow /> {m.editor_sync_changed()}
