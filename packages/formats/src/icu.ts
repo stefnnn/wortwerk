@@ -108,8 +108,23 @@ export function buildPluralIcu(branches: Record<string, string>, variable = 'cou
   return `{${variable}, plural, ${names.map((n) => `${n} {${branches[n]}}`).join(' ')}}`
 }
 
+/** a form that is missing or left blank (the editor stores blank boxes as `many {}`) reads as `other` */
 export function pluralBranchFor(message: PluralMessage, category: string) {
-  return message.branches[category] ?? message.branches.other ?? ''
+  return message.branches[category] || message.branches.other || ''
+}
+
+/** plural messages that a file in this locale renders identically, e.g. one/other and one/many/other with many = other */
+export function samePluralForms(a: string, b: string, locale: string) {
+  const x = parsePluralIcu(a)
+  const y = parsePluralIcu(b)
+  if (!x || !y || x.variable !== y.variable) return false
+  const explicit = (m: PluralMessage) =>
+    Object.keys(m.branches)
+      .filter((n) => n.startsWith('='))
+      .sort()
+  if (explicit(x).join() !== explicit(y).join()) return false
+  const names = [...localePluralCategories(locale), ...explicit(x)]
+  return names.every((n) => pluralBranchFor(x, n) === pluralBranchFor(y, n))
 }
 
 export type IcuIssue = { message: string }

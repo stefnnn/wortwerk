@@ -5,11 +5,12 @@ import {
   icuArguments,
   icuToText,
   parsePluralIcu,
+  pluralBranchFor,
   textToIcu,
   validateIcu,
 } from '../src/icu.ts'
 import { pluralIndexCategories } from '../src/plural-forms.ts'
-import { structureIssue } from '../src/icu.ts'
+import { samePluralForms, structureIssue } from '../src/icu.ts'
 
 describe('structureIssue', () => {
   const plural = '{count, plural, one {# item} other {# items}}'
@@ -117,5 +118,28 @@ describe('icu', () => {
       ),
     ).toEqual(['one', 'few', 'many'])
     expect(pluralIndexCategories('ja', 'nplurals=1; plural=0;')).toEqual(['other'])
+  })
+})
+
+describe('samePluralForms', () => {
+  it('ignores a many that copies other', () => {
+    const a = '{count, plural, one {# Kapitel} other {# Kapitel}}'
+    const b = '{count, plural, one {# Kapitel} many {# Kapitel} other {# Kapitel}}'
+    expect(samePluralForms(a, b, 'it')).toBe(true)
+    expect(samePluralForms(a, b.replace('many {# Kapitel}', 'many {# Kapitels}'), 'it')).toBe(false)
+  })
+
+  it('tells apart different wording and non-plural text', () => {
+    expect(
+      samePluralForms('{count, plural, one {a} other {b}}', '{count, plural, one {a} other {c}}', 'it'),
+    ).toBe(false)
+    expect(samePluralForms('plain', 'plain', 'it')).toBe(false)
+  })
+
+  it('reads a blank form as other', () => {
+    const blank = '{count, plural, one {Uno} many {} other {Molti}}'
+    const copied = '{count, plural, one {Uno} many {Molti} other {Molti}}'
+    expect(samePluralForms(blank, copied, 'it')).toBe(true)
+    expect(pluralBranchFor(parsePluralIcu(blank)!, 'many')).toBe('Molti')
   })
 })

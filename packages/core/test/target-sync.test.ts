@@ -19,9 +19,14 @@ process.env.BETTER_AUTH_SECRET ??= 'test-secret-test-secret'
 
 const json = (values: Record<string, string>) => `${JSON.stringify(values, null, 2)}\n`
 
-async function setup(en: Record<string, string>, de: Record<string, string>) {
+async function setup(en: Record<string, string>, de: Record<string, string>, target = 'de') {
   const ctx = await createTenant()
-  const project = await createProject(ctx, { name: 'App', slug: 'app', sourceLocale: 'en', locales: ['de'] })
+  const project = await createProject(ctx, {
+    name: 'App',
+    slug: 'app',
+    sourceLocale: 'en',
+    locales: [target],
+  })
   await upsertFile(ctx, project.id, { path: 'locales/%locale%.json', format: 'json' })
   const connection = await saveConnection(ctx, {
     provider: 'github',
@@ -29,20 +34,20 @@ async function setup(en: Record<string, string>, de: Record<string, string>) {
     accountName: 'acme',
   })
   await saveRepoLink(ctx, project.id, { connectionId: connection.id, repo: 'acme/app', branch: 'main' })
-  const repo = createMemoryRepo({ 'locales/en.json': json(en), 'locales/de.json': json(de) })
+  const repo = createMemoryRepo({ 'locales/en.json': json(en), [`locales/${target}.json`]: json(de) })
   await pullFromRepo(ctx, repo.client, { projectId: project.id })
 
   const key = async (name: string) => {
-    const items = (await listKeys(ctx, project.id, { locale: 'de', search: name })).items
+    const items = (await listKeys(ctx, project.id, { locale: target, search: name })).items
     return items.find((k) => k.name === name)!
   }
   const translate = (name: string, value: string) =>
-    key(name).then((k) => setTranslation(ctx, k.id, 'de', { value }))
+    key(name).then((k) => setTranslation(ctx, k.id, target, { value }))
   const state = async () => getExportState(ctx, (await getRepoLink(ctx, project.id))!)
   const pull = (input: { importTranslations?: boolean } = {}) =>
     pullFromRepo(ctx, repo.client, { projectId: project.id, ...input })
   const push = () => pushToRepo(ctx, repo.client, { projectId: project.id })
-  const exported = () => JSON.parse(repo.file('wortwerk/translations', 'locales/de.json') ?? '{}')
+  const exported = () => JSON.parse(repo.file('wortwerk/translations', `locales/${target}.json`) ?? '{}')
 
   return { ctx, project, repo, key, translate, state, pull, push, exported }
 }
@@ -141,5 +146,25 @@ describe('translation sync', () => {
     s.repo.push({ 'locales/de.json': json({ hello: 'Grüezi' }) })
     expect((await s.pull({ importTranslations: true })).files[1]).toMatchObject({ conflicts: 0 })
     expect(await s.key('hello')).toMatchObject({ value: 'Hoi', repoValue: 'Grüezi', conflict: false })
+  })
+
+  it('adopts the repo spelling of a plural that only differs by a many copied from other', async () => {
+    const s = await setup(
+      { item_one: 'One', item_other: 'Many' },
+      { item_one: 'Uno', item_other: 'Molti' },
+      'it',
+    )
+    const item = await s.key('item')
+    expect(item).toMatchObject({ value: '{count, plural, one {Uno} other {Molti}}' })
+    s.repo.push({
+      'locales/it.json': json({ item_one: 'Uno', item_many: 'Molti', item_other: 'Molti' }),
+    })
+    await s.pull({ importTranslations: true })
+    expect(await s.key('item')).toMatchObject({
+      value: '{count, plural, one {Uno} many {Molti} other {Molti}}',
+      repoValue: '{count, plural, one {Uno} many {Molti} other {Molti}}',
+      status: item.status,
+      conflict: false,
+    })
   })
 })

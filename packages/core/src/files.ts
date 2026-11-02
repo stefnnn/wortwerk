@@ -3,6 +3,7 @@ import { schema } from '@wortwerk/db'
 import {
   parseFile,
   patchFile,
+  samePluralForms,
   serializeFile,
   structureIssue,
   type Entry,
@@ -227,6 +228,8 @@ export async function importFileContent(
       const changed: typeof batch = []
       // three-way only: keys whose repo base moves without changing the value
       const rebased: typeof batch = []
+      // the repo spells a plural differently (a `many` copied from `other`): its shape replaces ours
+      const reshaped = new Set<string>()
       const conflicts: Array<{
         keyId: string
         locale: string
@@ -241,6 +244,9 @@ export async function importFileContent(
           // cleared in wortwerk, unchanged in the repo: stays cleared
         } else if (!t || t.status === 'untranslated' || !t.value) {
           changed.push(w)
+        } else if (!isSource && t.value !== w.value && samePluralForms(t.value, w.value, input.locale)) {
+          rebased.push(w)
+          reshaped.add(w.keyId)
         } else if (threeWay) {
           // source rows from before base tracking have no base; the repo wins for them, as it used to
           const base = t.repoValue ?? (isSource ? t.value : null)
@@ -270,12 +276,19 @@ export async function importFileContent(
       result.conflicts += conflicts.length
 
       if (rebased.length) {
+        const reshapedIds = reshaped.size
+          ? sql`(${sql.join(
+              [...reshaped].map((id) => sql`${id}`),
+              sql`, `,
+            )})`
+          : sql`(null)`
         const values = sql.join(
           rebased.map((w) => sql`(${w.keyId}, ${w.value})`),
           sql`, `,
         )
         await tx.execute(sql`
-          update ${translation} set repo_value = v.value
+          update ${translation} set repo_value = v.value,
+            value = case when v.key_id in ${reshapedIds} then v.value else ${translation.value} end
           from (values ${values}) as v(key_id, value)
           where ${translation.keyId} = v.key_id and ${translation.locale} = ${input.locale}
         `)
