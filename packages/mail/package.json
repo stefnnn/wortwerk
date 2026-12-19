@@ -9,9 +9,6 @@
     "typecheck": "tsc"
   },
   "dependencies": {
-    "nodemailer": "^7.0.10"
-  },
-  "devDependencies": {
-    "@types/nodemailer": "^8.0.2"
+    "nodemailer": "^10.6.7"
   }
 }

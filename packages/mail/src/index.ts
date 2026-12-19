@@ -1,4 +1,4 @@
-import nodemailer from 'nodemailer'
+import { createTransport, type Transporter } from 'nodemailer'
 
 export type Mail = {
   to: string
@@ -18,11 +18,11 @@ export class ConsoleMailer implements Mailer {
 }
 
 export class SmtpMailer implements Mailer {
-  #client: nodemailer.Transporter
+  #client: Transporter
   #from: string
 
   constructor(server: string, email: string, password: string, from: string) {
-    this.#client = nodemailer.createTransport({
+    this.#client = createTransport({
       host: server,
       port: 587,
       secure: false,
